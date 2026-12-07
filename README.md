@@ -55,6 +55,6 @@ The UI is built with Kotlin and Jetpack Compose. Button icons and the vinyl reco
 * It only works with the YouTube Music app. If it doesn't find it, it falls back to the first music app currently playing.
 * Tested on only one phone model.
 
-## Aviso
+## Disclaimer
 
-SpinFocus es un proyecto independiente. No está afiliado, patrocinado ni respaldado por YouTube ni por Google. YouTube Music es una marca de Google LLC.
+SpinFocus is an independent project. It is not affiliated with, sponsored by, or endorsed by YouTube or Google. YouTube Music is a trademark of Google LLC.
