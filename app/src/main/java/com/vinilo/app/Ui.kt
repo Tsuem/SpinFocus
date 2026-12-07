@@ -195,10 +195,11 @@ fun PomodoroPanel(ctx: Context) {
     val progress = if (total > 0) 1f - Pomodoro.remainingMs.toFloat() / total else 0f
     val accent = if (Pomodoro.phase == Phase.FOCUS) Color.White else Mint
     val filled = if (Pomodoro.phase == Phase.LONG) Prefs.cycles else Pomodoro.doneFocus % Prefs.cycles
+    val isPaused = !Pomodoro.running && Pomodoro.remainingMs < Pomodoro.total()
     val label = when {
-        Pomodoro.running -> "Pausar"
-        Pomodoro.remainingMs < Pomodoro.total() -> "Seguir"
-        else -> "Iniciar"
+        Pomodoro.running -> "Pause"
+        Pomodoro.phase == Phase.FOCUS -> if (isPaused) "Resume focus" else "Start focus"
+        else -> if (isPaused) "Resume break" else "Start break"
     }
     val soft = Color.White.copy(alpha = 0.10f)
 
@@ -242,10 +243,10 @@ fun PomodoroPanel(ctx: Context) {
 
 @Composable
 fun TrackBlock(np: NowPlaying, progress: Float, onSubClick: () -> Unit) {
-    val title = if (np.hasSession && np.title.isNotBlank()) np.title else "Nada sonando"
+    val title = if (np.hasSession && np.title.isNotBlank()) np.title else "Nothing playing"
     val sub = when {
-        !MediaRepo.hasAccess -> "Tocá acá para dar acceso a las notificaciones"
-        !np.hasSession -> "Abrí YouTube Music y poné algo"
+        !MediaRepo.hasAccess -> "Tap here for notification access"
+        !np.hasSession -> "Open YouTube Music and play a track"
         else -> np.artist
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -548,31 +549,63 @@ fun SettingsPanel(onClose: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Ajustes", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                "Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             RoundBtn(G.CLOSE, onClose, 44.dp, null, Color.White)
         }
         Spacer(Modifier.height(8.dp))
 
-        StepRow("Foco", "${Prefs.focusMin} min",
-            { Prefs.setFocus(Prefs.focusMin - 5); Pomodoro.refreshIdle() },
-            { Prefs.setFocus(Prefs.focusMin + 5); Pomodoro.refreshIdle() })
-        StepRow("Descanso corto", "${Prefs.shortMin} min",
-            { Prefs.setShort(Prefs.shortMin - 1); Pomodoro.refreshIdle() },
-            { Prefs.setShort(Prefs.shortMin + 1); Pomodoro.refreshIdle() })
-        StepRow("Descanso largo", "${Prefs.longMin} min",
-            { Prefs.setLong(Prefs.longMin - 5); Pomodoro.refreshIdle() },
-            { Prefs.setLong(Prefs.longMin + 5); Pomodoro.refreshIdle() })
-        StepRow("Focos hasta el largo", "${Prefs.cycles}",
+        StepRow(
+            label = "Focus mode",
+            value = "${Prefs.focusMin} min",
+            onMinus = {
+                val next = (Prefs.focusMin - 5).coerceAtLeast(5)
+                Prefs.setFocus(next)
+                Pomodoro.refreshIdle()
+            },
+            onPlus = {
+                val next = if (Prefs.focusMin < 5) 5 else Prefs.focusMin + 5
+                Prefs.setFocus(next)
+                Pomodoro.refreshIdle()
+            }
+        )
+        StepRow(
+            label = "Short break",
+            value = "${Prefs.shortMin} min",
+            onMinus = {
+                val next = (Prefs.shortMin - 1).coerceAtLeast(1)
+                Prefs.setShort(next)
+                Pomodoro.refreshIdle()
+            },
+            onPlus = {
+                Prefs.setShort(Prefs.shortMin + 1)
+                Pomodoro.refreshIdle()
+            }
+        )
+        StepRow(
+            label = "Long break",
+            value = "${Prefs.longMin} min",
+            onMinus = {
+                val next = (Prefs.longMin - 5).coerceAtLeast(10)
+                Prefs.setLong(next)
+                Pomodoro.refreshIdle()
+            },
+            onPlus = {
+                val next = if (Prefs.longMin < 10) 10 else Prefs.longMin + 5
+                Prefs.setLong(next)
+                Pomodoro.refreshIdle()
+            }
+        )
+        StepRow("Focuses until long break", "${Prefs.cycles}",
             { Prefs.updateCycles(Prefs.cycles - 1) },
             { Prefs.updateCycles(Prefs.cycles + 1) })
 
         Spacer(Modifier.height(14.dp))
-        Text("Vinilo", color = Color.White, fontSize = 15.sp)
+        Text("Vinyl color", color = Color.White, fontSize = 15.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (i in 0..4) {
+            for (i in listOf(0, 4)) {
                 val col = if (i == 4) Color(0xFF6D5C8A) else vinylColor(i, null)
                 val ring = if (Prefs.vinylStyle == i) {
                     Modifier.border(3.dp, Color.White, CircleShape)
@@ -584,28 +617,28 @@ fun SettingsPanel(onClose: () -> Unit) {
                         .clickable { Prefs.setVinyl(i) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (i == 4) Text("A", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (i == 4) Text("C", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("La A toma el color de la carátula", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+        Text("C matches the cover color", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
 
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Pantalla siempre encendida", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Pill(if (Prefs.keepScreenOn) "Sí" else "No") { Prefs.setKeepScreen(!Prefs.keepScreenOn) }
+            Text("Keep screen on", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Pill(if (Prefs.keepScreenOn) "Yes" else "No") { Prefs.setKeepScreen(!Prefs.keepScreenOn) }
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("Si el vinilo deja de reaccionar", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+        Text("If the vinyl stops responding:", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Acceso a notificaciones") { openSystem(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+            Pill("Notification access") { openSystem(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Inicio de apps (Huawei)") { openHuaweiStartup(ctx) }
+            Pill("App launch (Huawei)") { openHuaweiStartup(ctx) }
         }
     }
 }
