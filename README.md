@@ -6,11 +6,11 @@ It is a personal project, built for a Huawei P Smart (FIG-LX3, Android 9).
 
 ## What it does
 
-* **Animated vinyl:** the record spins while YouTube Music is playing. When paused, it gradually slows down and the tonearm lifts. The song's cover art acts as the center label, and the background adapts to its color.
+* **Animated vinyl:** the record spins while YouTube Music is playing. The song's cover art acts as the center label, and the background adapts to its color.
 * **Music controls:** previous, play/pause, and next, plus a progress bar for the track.
-* **Pomodoro:** focus, short break, and long break, with dots showing how many focus sessions you've completed toward the long break.
+* **Pomodoro:** focus mode, short break, and long break, with dots showing how many focus sessions you've completed toward the long break.
 * **Alerts:** when each phase ends, a notification with vibration goes off, even if you're in another app.
-* **Customizable:** duration of each phase, vinyl color (black, red, yellow, blue, or matching the cover art), and keep screen on.
+* **Customizable:** duration of each phase, vinyl color (black or matching the cover art), and keep screen on.
 * **Standby mode:** locked to landscape and full screen.
 
 ## How it works with YouTube Music
