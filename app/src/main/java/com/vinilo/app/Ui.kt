@@ -170,7 +170,8 @@ fun VinyloScreen() {
                     PomodoroPanel(ctx)
                 }
             }
-            Box(Modifier.align(Alignment.TopEnd)) {
+            ClockLabel(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 4.dp))
+            Box(Modifier.align(Alignment.BottomEnd)) {
                 RoundBtn(G.SETTINGS, { showSettings = true }, 40.dp, Color.White.copy(alpha = 0.10f), Color.White)
             }
         }
@@ -803,4 +804,25 @@ fun Glyph(g: G, color: Color, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+// ───────────────────────── Clock ─────────────────────────
+@Composable
+fun ClockLabel(modifier: Modifier = Modifier) {
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm") }
+    var text by remember { mutableStateOf(java.time.LocalDateTime.now().format(fmt)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            text = java.time.LocalDateTime.now().format(fmt)
+            // espera justo hasta el próximo minuto, así no gasta batería
+            delay(60_000L - System.currentTimeMillis() % 60_000L + 50L)
+        }
+    }
+    Text(
+        text,
+        color = Color.White.copy(alpha = 0.40f),
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Light,
+        modifier = modifier,
+    )
 }
