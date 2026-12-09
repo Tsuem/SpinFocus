@@ -3,6 +3,9 @@ package com.spinfocus.app
 import android.app.Activity
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -10,8 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -29,9 +33,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 /** Estado del modo stand by: se atenúa la pantalla cuando pasa un rato sin tocarla. */
 object Standby {
@@ -87,6 +93,28 @@ fun StandbyLayer() {
         w.attributes = lp
     }
 
+    // desplazamiento imperceptible cada 60s para cuidar la pantalla
+    var targetOffset by remember { mutableStateOf(IntOffset.Zero) }
+    LaunchedEffect(Standby.dimmed) {
+        if (Standby.dimmed) {
+            while (true) {
+                delay(60_000L)
+                targetOffset = IntOffset(
+                    x = Random.nextInt(-8, 9),
+                    y = Random.nextInt(-6, 7),
+                )
+            }
+        } else {
+            targetOffset = IntOffset.Zero
+        }
+    }
+
+    val shift by animateIntOffsetAsState(
+        targetValue = targetOffset,
+        animationSpec = tween(durationMillis = 2500, easing = LinearEasing),
+        label = "pixelShift",
+    )
+
     if (Standby.dimmed) {
         val np = MediaRepo.now
         val secs = (Pomodoro.remainingMs + 999) / 1000
@@ -96,42 +124,45 @@ fun StandbyLayer() {
             Modifier.fillMaxSize().background(Color(0xFF050507))
                 .pointerInput(Unit) { detectTapGestures { Standby.touch() } },
         ) {
-            // mismo reparto que la pantalla principal: vinilo a la izquierda, pomodoro a la derecha
-            BoxWithConstraints(
-                Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)
+            Box(
+                Modifier.fillMaxSize().offset { shift }
             ) {
-                val leftW = maxWidth * 0.46f
-                val disc = minOf(leftW, maxHeight)
-                Row(
-                    Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                BoxWithConstraints(
+                    Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)
                 ) {
-                    Box(Modifier.width(leftW).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Vinyl(disc, np.art, vinylColor(Prefs.vinylStyle, np.artColor), np.playing)
-                    }
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                    val leftW = maxWidth * 0.46f
+                    val disc = minOf(leftW, maxHeight)
+                    Row(
+                        Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
                     ) {
-                        Text(
-                            Pomodoro.phase.label,
-                            color = Color.White.copy(alpha = 0.45f),
-                            fontSize = 18.sp,
-                        )
-                        Text(
-                            time,
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 96.sp,
-                            fontWeight = FontWeight.Light,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        Box(Modifier.width(leftW).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            Vinyl(disc, np.art, vinylColor(Prefs.vinylStyle, np.artColor), np.playing)
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                Pomodoro.phase.label,
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 18.sp,
+                            )
+                            Text(
+                                time,
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 100.sp,
+                                fontWeight = FontWeight.Light,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
+                StandbyClock(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 28.dp))
             }
-            StandbyClock(Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 28.dp))
         }
     }
 }
@@ -148,9 +179,9 @@ private fun StandbyClock(modifier: Modifier = Modifier) {
     }
     Text(
         text,
-        color = Color.White.copy(alpha = 0.45f),
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Medium,
+        color = Color.White.copy(alpha = 0.40f),
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Light,
         modifier = modifier,
     )
 }

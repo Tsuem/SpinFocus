@@ -38,7 +38,7 @@ object Prefs {
 
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
-        sp = ctx.applicationContext.getSharedPreferences("vinilo", Context.MODE_PRIVATE)
+        sp = ctx.applicationContext.getSharedPreferences("vinyl", Context.MODE_PRIVATE)
         focusMin = sp.getInt("focus", 25)
         shortMin = sp.getInt("short", 5)
         longMin = sp.getInt("long", 15)
@@ -251,11 +251,11 @@ class PomodoroReceiver : BroadcastReceiver() {
         val title: String
         val body: String
         if (finished == "FOCUS") {
-            title = "Foco terminado"
-            body = "Hora de descansar un rato."
+            title = "Focus finished"
+            body = "Time to take a short break."
         } else {
-            title = "Descanso terminado"
-            body = "Volvamos al foco."
+            title = "Break finished"
+            body = "Let's get back to focus."
         }
 
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

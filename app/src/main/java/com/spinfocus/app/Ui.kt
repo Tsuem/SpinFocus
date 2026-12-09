@@ -208,7 +208,7 @@ fun PomodoroPanel(ctx: Context) {
             fontSize = 18.sp, fontWeight = FontWeight.Medium,
         )
         Text(
-            text, color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Light,
+            text, color = Color.White, fontSize = 100.sp, fontWeight = FontWeight.Light,
             maxLines = 1, softWrap = false,
         )
         Spacer(Modifier.height(6.dp))
@@ -825,7 +825,7 @@ fun ClockLabel(modifier: Modifier = Modifier) {
     Text(
         text,
         color = Color.White.copy(alpha = 0.40f),
-        fontSize = 16.sp,
+        fontSize = 17.sp,
         fontWeight = FontWeight.Light,
         modifier = modifier,
     )
