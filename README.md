@@ -38,7 +38,7 @@ SpinFocus doesn't use your YouTube account or any Google API. It reads what the 
 
 ## Project structure
 
-All code lives in `app/src/main/java/com/vinilo/app/`:
+All code lives in `app/src/main/java/com/spinfocus/app/`:
 
 | File | What it does |
 | --- | --- |
