@@ -1,4 +1,4 @@
-package com.vinilo.app
+package com.spinfocus.app
 
 import org.junit.Test
 

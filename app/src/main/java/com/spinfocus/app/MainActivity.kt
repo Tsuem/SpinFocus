@@ -1,4 +1,4 @@
-package com.vinilo.app
+package com.spinfocus.app
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         Prefs.init(this)
-        Pomodoro.refreshIdle()
+        Pomodoro.restore(this)
         setContent { VinyloScreen() }
         hideBars()
     }
@@ -26,6 +26,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         MediaRepo.start(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Standby.touch()
     }
 
     override fun onStop() {

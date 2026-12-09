@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.vinilo.app"
+    namespace = "com.spinfocus.app"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.vinilo.app"
+        applicationId = "com.spinfocus.app"
         minSdk = 28
         targetSdk = 37
         versionCode = 1

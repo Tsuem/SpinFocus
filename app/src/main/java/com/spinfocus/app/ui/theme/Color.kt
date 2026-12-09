@@ -1,4 +1,4 @@
-package com.vinilo.app.ui.theme
+package com.spinfocus.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

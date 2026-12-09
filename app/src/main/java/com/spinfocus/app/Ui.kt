@@ -1,4 +1,4 @@
-package com.vinilo.app
+package com.spinfocus.app
 
 import android.content.ComponentName
 import android.content.Context
@@ -7,9 +7,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -135,7 +132,7 @@ fun VinyloScreen() {
     val tint by animateColorAsState(np.artColor ?: Color(0xFF3B3350), tween(700), label = "tint")
     val top = lerp(Ink, lerp(tint, Color.Black, 0.3f), 0.55f)
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, Ink)))) {
+    Box(Modifier.fillMaxSize().standbyTouch().background(Brush.verticalGradient(listOf(top, Ink)))) {
         // Horizontal: a la izquierda el vinilo con la música abajo; a la derecha el pomodoro, bien grande
         BoxWithConstraints(
             Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)
@@ -152,7 +149,7 @@ fun VinyloScreen() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Vinyl(disc, np.art, vinylColor(Prefs.vinylStyle, np.artColor), np.playing)
+                    Vinyl(disc, np.art, vinylColor(Prefs.vinylStyle, np.artColor), np.playing && !Standby.dimmed)
                     TrackBlock(np, songProgress) {
                         if (!MediaRepo.hasAccess) {
                             openSystem(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
@@ -176,6 +173,7 @@ fun VinyloScreen() {
             }
         }
         if (showSettings) SettingsPanel { showSettings = false }
+        StandbyLayer()
     }
 }
 
@@ -601,6 +599,12 @@ fun SettingsPanel(onClose: () -> Unit) {
         StepRow("Focuses until long break", "${Prefs.cycles}",
             { Prefs.updateCycles(Prefs.cycles - 1) },
             { Prefs.updateCycles(Prefs.cycles + 1) })
+        StepRow(
+            "Dim screen after",
+            if (Prefs.dimAfterSec == 0) "Nunca" else "${Prefs.dimAfterSec / 60} min",
+            { Prefs.updateDimAfter(Prefs.dimAfterSec - 60) },
+            { Prefs.updateDimAfter(Prefs.dimAfterSec + 60) },
+        )
 
         Spacer(Modifier.height(14.dp))
         Text("Vinyl color", color = Color.White, fontSize = 15.sp)

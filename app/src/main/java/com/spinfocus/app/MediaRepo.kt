@@ -1,4 +1,4 @@
-package com.vinilo.app
+package com.spinfocus.app
 
 import android.content.ComponentName
 import android.content.Context

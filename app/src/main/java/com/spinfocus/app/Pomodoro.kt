@@ -1,4 +1,4 @@
-package com.vinilo.app
+package com.spinfocus.app
 
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -32,6 +32,10 @@ object Prefs {
     var keepScreenOn by mutableStateOf(true)
         private set
 
+    /** Segundos sin tocar la pantalla antes de atenuarla (0 = nunca). */
+    var dimAfterSec by mutableStateOf(120)
+        private set
+
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("vinilo", Context.MODE_PRIVATE)
@@ -41,6 +45,7 @@ object Prefs {
         cycles = sp.getInt("cycles", 4)
         vinylStyle = sp.getInt("vinyl", 0)
         keepScreenOn = sp.getBoolean("keepOn", true)
+        dimAfterSec = sp.getInt("dim", 120)
     }
 
     fun setFocus(v: Int) {
@@ -72,6 +77,11 @@ object Prefs {
         keepScreenOn = v
         sp.edit().putBoolean("keepOn", v).apply()
     }
+
+    fun updateDimAfter(v: Int) {
+        dimAfterSec = v.coerceIn(0, 600)
+        sp.edit().putInt("dim", dimAfterSec).apply()
+    }
 }
 
 enum class Phase(val label: String) {
@@ -83,6 +93,9 @@ enum class Phase(val label: String) {
 /**
  * El tiempo se calcula contra una hora de fin (no restando segundos), así no se desfasa
  * si la pantalla se apaga. Al terminar, la alarma avisa aunque la app esté en segundo plano.
+ *
+ * El estado (fase, si está corriendo, hora de fin y focos completados) se guarda cada vez que
+ * cambia, así que si Android cierra la app el reloj se recupera al volver a abrirla.
  */
 object Pomodoro {
     var phase by mutableStateOf(Phase.FOCUS)
@@ -94,7 +107,10 @@ object Pomodoro {
     var doneFocus by mutableStateOf(0)
         private set
 
-    private var endAt = 0L
+    private var endAt = 0L      // hora de fin según SystemClock.elapsedRealtime (para contar)
+    private var endAtWall = 0L  // la misma hora de fin, con el reloj de pared (para guardar)
+    private var restored = false
+    private lateinit var store: SharedPreferences
 
     fun total(p: Phase = phase): Long = 60_000L * when (p) {
         Phase.FOCUS -> Prefs.focusMin
@@ -102,9 +118,47 @@ object Pomodoro {
         Phase.LONG -> Prefs.longMin
     }
 
+    /** Recupera el estado guardado. Llamar una vez, después de Prefs.init. */
+    fun restore(ctx: Context) {
+        if (restored) return
+        restored = true
+        store = ctx.applicationContext.getSharedPreferences("vinilo_pomodoro", Context.MODE_PRIVATE)
+
+        if (!store.contains("phase")) {
+            remainingMs = total()
+            return
+        }
+        phase = runCatching { Phase.valueOf(store.getString("phase", "FOCUS") ?: "FOCUS") }
+            .getOrDefault(Phase.FOCUS)
+        doneFocus = store.getInt("done", 0)
+
+        if (store.getBoolean("running", false)) {
+            val left = store.getLong("endWall", 0L) - System.currentTimeMillis()
+            if (left > 0L) {
+                // seguía corriendo: se retoma donde iba
+                endAtWall = System.currentTimeMillis() + left
+                endAt = SystemClock.elapsedRealtime() + left
+                remainingMs = left.coerceAtMost(total())
+                running = true
+                schedule(ctx, endAt, phase) // por si el sistema borró la alarma
+            } else {
+                // terminó mientras la app estaba cerrada: la alarma ya avisó, queda lista la fase siguiente
+                running = false
+                advance(true)
+            }
+        } else {
+            running = false
+            remainingMs = store.getLong("remaining", total()).coerceIn(1L, total())
+        }
+        persist()
+    }
+
     /** Si el reloj está detenido, refleja los ajustes nuevos. */
     fun refreshIdle() {
-        if (!running) remainingMs = total()
+        if (!running) {
+            remainingMs = total()
+            persist()
+        }
     }
 
     fun toggle(ctx: Context) {
@@ -113,16 +167,20 @@ object Pomodoro {
             running = false
             cancel(ctx)
         } else {
+            if (remainingMs <= 0L) remainingMs = total()
             endAt = SystemClock.elapsedRealtime() + remainingMs
+            endAtWall = System.currentTimeMillis() + remainingMs
             running = true
             schedule(ctx, endAt, phase)
         }
+        persist()
     }
 
     fun reset(ctx: Context) {
         running = false
         cancel(ctx)
         remainingMs = total()
+        persist()
     }
 
     /** Salta a la fase siguiente (sin contar el foco como completado). */
@@ -152,6 +210,18 @@ object Pomodoro {
             phase = Phase.FOCUS
         }
         remainingMs = total()
+        persist()
+    }
+
+    private fun persist() {
+        if (!::store.isInitialized) return
+        store.edit()
+            .putString("phase", phase.name)
+            .putBoolean("running", running)
+            .putLong("endWall", endAtWall)
+            .putLong("remaining", remainingMs)
+            .putInt("done", doneFocus)
+            .apply()
     }
 
     private fun pending(ctx: Context, finished: Phase): PendingIntent {
