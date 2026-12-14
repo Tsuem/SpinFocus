@@ -1,19 +1,23 @@
 package com.spinfocus.app
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.app.NotificationCompat
 
 /** Ajustes que se guardan en el teléfono. */
 object Prefs {
@@ -38,7 +42,7 @@ object Prefs {
 
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
-        sp = ctx.applicationContext.getSharedPreferences("vinyl", Context.MODE_PRIVATE)
+        sp = ctx.applicationContext.getSharedPreferences("vinilo", Context.MODE_PRIVATE)
         focusMin = sp.getInt("focus", 25)
         shortMin = sp.getInt("short", 5)
         longMin = sp.getInt("long", 15)
@@ -92,10 +96,7 @@ enum class Phase(val label: String) {
 
 /**
  * El tiempo se calcula contra una hora de fin (no restando segundos), así no se desfasa
- * si la pantalla se apaga. Al terminar, la alarma avisa aunque la app esté en segundo plano.
- *
- * El estado (fase, si está corriendo, hora de fin y focos completados) se guarda cada vez que
- * cambia, así que si Android cierra la app el reloj se recupera al volver a abrirla.
+ * si la pantalla se apaga. Al terminar, avisa respetando auriculares y el modo de sonido.
  */
 object Pomodoro {
     var phase by mutableStateOf(Phase.FOCUS)
@@ -135,14 +136,12 @@ object Pomodoro {
         if (store.getBoolean("running", false)) {
             val left = store.getLong("endWall", 0L) - System.currentTimeMillis()
             if (left > 0L) {
-                // seguía corriendo: se retoma donde iba
                 endAtWall = System.currentTimeMillis() + left
                 endAt = SystemClock.elapsedRealtime() + left
                 remainingMs = left.coerceAtMost(total())
                 running = true
-                schedule(ctx, endAt, phase) // por si el sistema borró la alarma
+                schedule(ctx, endAt, phase)
             } else {
-                // terminó mientras la app estaba cerrada: la alarma ya avisó, queda lista la fase siguiente
                 running = false
                 advance(true)
             }
@@ -191,11 +190,13 @@ object Pomodoro {
     }
 
     /** Llamar seguido (cada ~250 ms) desde la pantalla. */
-    fun tick() {
+    fun tick(ctx: Context) {
         if (!running) return
         val left = endAt - SystemClock.elapsedRealtime()
         if (left <= 0L) {
             running = false
+            cancel(ctx)
+            alertPhaseEnd(ctx)
             advance(true)
         } else {
             remainingMs = left
@@ -226,11 +227,16 @@ object Pomodoro {
 
     private fun pending(ctx: Context, finished: Phase): PendingIntent {
         val app = ctx.applicationContext
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
         return PendingIntent.getBroadcast(
             app,
             7,
             Intent(app, PomodoroReceiver::class.java).putExtra("finished", finished.name),
-            PendingIntent.FLAG_UPDATE_CURRENT,
+            flags,
         )
     }
 
@@ -245,42 +251,93 @@ object Pomodoro {
     }
 }
 
+/** Detecta si hay auriculares conectados por cable, USB o Bluetooth. */
+private fun hasHeadphonesConnected(am: AudioManager): Boolean {
+    val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    return outputs.any { device ->
+        when (device.type) {
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> true
+            else -> false
+        }
+    }
+}
+
+/**
+ * Aviso discreto al terminar una fase (sin notificación visual):
+ * - Con auriculares: sonido únicamente por auriculares, sin vibración.
+ * - Sin auriculares: respeta el modo del teléfono (Normal = sonido+vibración, Vibrar = solo vibrar, Silencio = nada).
+ */
+fun alertPhaseEnd(ctx: Context) {
+    val app = ctx.applicationContext
+    val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    if (hasHeadphonesConnected(am)) {
+        // Solo sonido por el canal multimedia (va directo a los auriculares), sin vibrar
+        playTone(app, useMediaStream = true)
+        return
+    }
+
+    when (am.ringerMode) {
+        AudioManager.RINGER_MODE_NORMAL -> {
+            playTone(app, useMediaStream = false)
+            vibrateGentle(app)
+        }
+        AudioManager.RINGER_MODE_VIBRATE -> {
+            vibrateGentle(app)
+        }
+        AudioManager.RINGER_MODE_SILENT -> {
+            // Silencio total: cero ruido y cero vibración
+        }
+    }
+}
+
+private fun playTone(ctx: Context, useMediaStream: Boolean) {
+    try {
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val ringtone = RingtoneManager.getRingtone(ctx, uri) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            ringtone.audioAttributes = AudioAttributes.Builder()
+                .setUsage(
+                    if (useMediaStream) AudioAttributes.USAGE_MEDIA
+                    else AudioAttributes.USAGE_NOTIFICATION
+                )
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        }
+        ringtone.play()
+    } catch (_: Exception) {
+    }
+}
+
+private fun vibrateGentle(ctx: Context) {
+    try {
+        val pattern = longArrayOf(0L, 220L, 140L, 220L)
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            vm.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+        if (vibrator.hasVibrator()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
+            }
+        }
+    } catch (_: Exception) {
+    }
+}
+
 class PomodoroReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val finished = intent.getStringExtra("finished") ?: "FOCUS"
-        val title: String
-        val body: String
-        if (finished == "FOCUS") {
-            title = "Focus finished"
-            body = "Time to take a short break."
-        } else {
-            title = "Break finished"
-            body = "Let's get back to focus."
-        }
-
-        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel("pomodoro", "Pomodoro", NotificationManager.IMPORTANCE_HIGH)
-            ch.enableVibration(true)
-            nm.createNotificationChannel(ch)
-        }
-
-        val open = PendingIntent.getActivity(
-            ctx,
-            0,
-            Intent(ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = NotificationCompat.Builder(ctx, "pomodoro")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setAutoCancel(true)
-            .setContentIntent(open)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .build()
-        nm.notify(1, n)
+        alertPhaseEnd(ctx)
     }
 }

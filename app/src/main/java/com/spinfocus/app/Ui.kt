@@ -107,7 +107,7 @@ fun VinyloScreen() {
     // Reloj del pomodoro
     LaunchedEffect(Unit) {
         while (true) {
-            Pomodoro.tick()
+            Pomodoro.tick(ctx)
             delay(250)
         }
     }
@@ -825,7 +825,7 @@ fun ClockLabel(modifier: Modifier = Modifier) {
     Text(
         text,
         color = Color.White.copy(alpha = 0.40f),
-        fontSize = 17.sp,
+        fontSize = 16.sp,
         fontWeight = FontWeight.Light,
         modifier = modifier,
     )

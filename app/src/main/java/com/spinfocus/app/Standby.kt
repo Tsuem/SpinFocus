@@ -180,7 +180,7 @@ private fun StandbyClock(modifier: Modifier = Modifier) {
     Text(
         text,
         color = Color.White.copy(alpha = 0.40f),
-        fontSize = 20.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.Light,
         modifier = modifier,
     )
